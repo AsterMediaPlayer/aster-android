@@ -48,6 +48,8 @@ data class AppSettings(
     val musicAheadCellular: Boolean = false,
     /** A game controller's A and B, and X and Y, trade places (Nintendo's layout: the right button opens). Kept on the device. */
     val swapControllerButtons: Boolean = false,
+    /** Dolby Vision Profile 7 (UHD Blu-ray's two layers) played as Profile 8.1 where the device has a Profile 8 decoder; off, its HDR10 base layer. */
+    val dolbyVisionConvert: Boolean = true,
     /** The song card over an opening or ending, and at the start and end of a music video. */
     val themeCards: Boolean = true,
     /** Name an opening or ending's song from AnimeThemes when the server can't; off, Aster doesn't contact it. Kept on the device. */
@@ -80,6 +82,7 @@ class SettingsStore(private val context: Context) {
     private val musicAheadKey = booleanPreferencesKey("music_ahead")
     private val musicAheadCellularKey = booleanPreferencesKey("music_ahead_cellular")
     private val swapControllerButtonsKey = booleanPreferencesKey("swap_controller_buttons")
+    private val dolbyVisionConvertKey = booleanPreferencesKey("dolby_vision_convert")
     private val themeCardsKey = booleanPreferencesKey("theme_cards")
     private val songLookupsKey = booleanPreferencesKey("song_lookups")
     private val welcomeSeenKey = stringSetPreferencesKey("welcome_seen")
@@ -111,6 +114,7 @@ class SettingsStore(private val context: Context) {
             musicAhead = it[musicAheadKey] ?: true,
             musicAheadCellular = it[musicAheadCellularKey] ?: false,
             swapControllerButtons = it[swapControllerButtonsKey] ?: false,
+            dolbyVisionConvert = it[dolbyVisionConvertKey] ?: true,
             themeCards = it[themeCardsKey] ?: true,
             songLookups = it[songLookupsKey] ?: true,
             profileGate = com.astermediaplayer.astermediaplayer.data.profiles.ProfileGateMode.of(it[profileGateKey]),
@@ -187,4 +191,5 @@ class SettingsStore(private val context: Context) {
     suspend fun setMusicAhead(on: Boolean) = context.settingsDataStore.edit { it[musicAheadKey] = on }
     suspend fun setMusicAheadCellular(on: Boolean) = context.settingsDataStore.edit { it[musicAheadCellularKey] = on }
     suspend fun setSwapControllerButtons(on: Boolean) = context.settingsDataStore.edit { it[swapControllerButtonsKey] = on }
+    suspend fun setDolbyVisionConvert(on: Boolean) = context.settingsDataStore.edit { it[dolbyVisionConvertKey] = on }
 }

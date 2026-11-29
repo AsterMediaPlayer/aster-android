@@ -47,6 +47,19 @@ object DeviceCapabilities {
 
     fun video(codec: String): Video? = video.firstOrNull { it.codec == codec }
 
+    /**
+     * A hardware Dolby Vision decoder for Profile 8 (HEVC with an HDR10 base layer): what a Profile 7 file is turned into, so it
+     * plays as Dolby Vision (see `DolbyVisionProfile7`).
+     */
+    val dolbyVisionProfile8: Boolean by lazy {
+        runCatching {
+            MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.any { info ->
+                !info.isEncoder && isHardware(info) && info.supportedTypes.any { it.equals("video/dolby-vision", true) } &&
+                    info.getCapabilitiesForType("video/dolby-vision").profileLevels.any { it.profile == MediaCodecInfo.CodecProfileLevel.DolbyVisionProfileDvheSt }
+            }
+        }.getOrDefault(false)
+    }
+
     private fun isHardware(info: MediaCodecInfo): Boolean =
         if (Build.VERSION.SDK_INT >= 29) info.isHardwareAccelerated && !info.isSoftwareOnly
         else !info.name.startsWith("c2.android.") && !info.name.startsWith("OMX.google.")
@@ -84,6 +97,6 @@ object DeviceCapabilities {
 
     /** What was found, for the log. */
     fun log() {
-        Log.i("Aster", "Device decodes video: " + video.joinToString { "${it.codec}(${if (it.hardware) "hardware" else "software"}, up to ${it.maxWidth} wide${if (it.tenBit) ", 10-bit" else ""})" } + " | surround audio: ${surroundAudio().joinToString().ifEmpty { "none" }}")
+        Log.i("Aster", "Device decodes video: " + video.joinToString { "${it.codec}(${if (it.hardware) "hardware" else "software"}, up to ${it.maxWidth} wide${if (it.tenBit) ", 10-bit" else ""})" } + " | Dolby Vision Profile 8: ${if (dolbyVisionProfile8) "yes" else "no"} | surround audio: ${surroundAudio().joinToString().ifEmpty { "none" }}")
     }
 }

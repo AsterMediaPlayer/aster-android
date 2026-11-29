@@ -16,6 +16,10 @@ internal fun PlaybackPage(settings: AppSettings, store: SettingsStore, scope: ko
     SSwitch("Play the next episode automatically", settings.autoPlayNext) { scope.launch { store.setAutoPlayNext(it) } }
     SSwitch("Song card at openings and endings", settings.themeCards) { scope.launch { store.setThemeCards(it) } }
     SNote("While an opening or ending plays, a card shows the song, its artists and the show; a music video gets one at its start and end.")
+    if (com.astermediaplayer.astermediaplayer.data.DeviceCapabilities.dolbyVisionProfile8) {
+        SSwitch("Dolby Vision for Blu-ray remuxes", settings.dolbyVisionConvert) { scope.launch { store.setDolbyVisionConvert(it) } }
+        SNote("UHD Blu-ray remuxes carry Dolby Vision as Profile 7, in two layers, which this device can't play as they are. Turned on, Aster plays them as Profile 8.1 (the main picture with its Dolby Vision metadata), as Kodi and Infuse do. Turned off, they play in HDR10.")
+    }
     SGroup("Music")
     SSwitch("Save upcoming songs", settings.musicAhead) { scope.launch { store.setMusicAhead(it) } }
     if (LocalIsTv.current) {

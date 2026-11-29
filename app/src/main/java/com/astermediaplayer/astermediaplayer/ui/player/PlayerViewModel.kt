@@ -177,7 +177,12 @@ class PlayerViewModel(
         // segment can take longer than the 8 seconds a data source allows by default; timing out only sent the request
         // round again (a retry), and the viewer waited for each lap.
         com.astermediaplayer.astermediaplayer.data.signedInMedia(repo.session!!.accessToken, HTTP_TIMEOUT_MS.toLong()),
-        DefaultExtractorsFactory().let { if (assHandler != null) it.withAssMkvSupport(assParserFactory!!, assHandler) else it },
+        // Dolby Vision Profile 7 is rewritten as it's read (see DolbyVisionProfile7): Profile 8.1, or its HDR10 base layer.
+        com.astermediaplayer.astermediaplayer.ui.player.dolbyvision.DolbyVisionExtractorsFactory(
+            DefaultExtractorsFactory().let { if (assHandler != null) it.withAssMkvSupport(assParserFactory!!, assHandler) else it },
+            convert = { appSettings.dolbyVisionConvert },
+            hasProfile8Decoder = { com.astermediaplayer.astermediaplayer.data.DeviceCapabilities.dolbyVisionProfile8 },
+        ),
     ).also { if (assParserFactory != null) it.setSubtitleParserFactory(assParserFactory) }
 
     /** Plays a download from the device alone. */
