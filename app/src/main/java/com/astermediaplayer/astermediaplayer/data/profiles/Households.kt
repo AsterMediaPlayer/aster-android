@@ -230,10 +230,13 @@ sealed interface ProfileSwitchPlan {
     data class ReuseStored(val session: Session) : ProfileSwitchPlan
     data object SwitchNow : ProfileSwitchPlan
     data object NeedsPin : ProfileSwitchPlan
+    /** The one signed in, picked as the app opens: its PIN is asked, then it carries on without switching. */
+    data object ConfirmPin : ProfileSwitchPlan
 
     companion object {
-        fun make(profile: HouseholdProfile, stored: Session?): ProfileSwitchPlan = when {
-            profile.isCurrent -> AlreadyCurrent
+        /** [confirmCurrent]: asking who's watching as the app opens, where the one signed in is asked for its PIN too. */
+        fun make(profile: HouseholdProfile, stored: Session?, confirmCurrent: Boolean = false): ProfileSwitchPlan = when {
+            profile.isCurrent -> if (confirmCurrent && profile.requiresPin) ConfirmPin else AlreadyCurrent
             profile.requiresPin -> NeedsPin
             stored != null -> ReuseStored(stored)
             else -> SwitchNow

@@ -89,6 +89,9 @@ class HouseholdProfilesTest {
         // A locked profile with a saved sign-in still asks.
         val locked = list[0].copy(isCurrent = false)
         assertEquals(ProfileSwitchPlan.NeedsPin, ProfileSwitchPlan.make(locked, saved))
+        // As the app opens, the one signed in is asked for its PIN too; a profile without one, and switching later, carry on.
+        assertEquals(ProfileSwitchPlan.ConfirmPin, ProfileSwitchPlan.make(list[0], null, confirmCurrent = true))
+        assertEquals(ProfileSwitchPlan.AlreadyCurrent, ProfileSwitchPlan.make(list[0].copy(requiresPin = false), null, confirmCurrent = true))
     }
 
     @Test fun theServersRefusalsSayWhatTheyMean() {

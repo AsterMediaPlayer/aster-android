@@ -249,6 +249,8 @@ fun TypeScreen(
         val rowFocus = remember { FocusRequester() }
         // Down from the hero lands on the first new title, not on the sort button above it (as the Apple TV's hero does).
         val recentFirst = remember { FocusRequester() }
+        // A TV's first letter, which Down reaches from the shelf (or the hero) above the grid.
+        val lettersFirst = remember { FocusRequester() }
         LaunchedEffect(focusRow) { if (focusRow != null) { delay(350); runCatching { rowFocus.requestFocus() }; focusRow = null } }
 
         val rows = buildList<Row> {
@@ -268,6 +270,23 @@ fun TypeScreen(
             }
         }
 
+        // Down to the letters above the grid: the page scrolls to them first, as they aren't built while the rows above fill the screen.
+        fun toLetters(): Boolean {
+            val at = rows.indexOf(Row.LetterBar)
+            if (at < 0) return false
+            scope.launch { listState.animateScrollToItem(at); delay(250); runCatching { lettersFirst.requestFocus() } }
+            return true
+        }
+        // Down to the grid's first title: it's lazy, so the focus engine can't reach its first row by itself.
+        fun toGrid(): Boolean {
+            val all = rows.indexOfFirst { it == Row.AllTitles }
+            val first = rows.firstOrNull { it is Row.Titles } as? Row.Titles
+            if (all < 0 || first == null) return false
+            scope.launch { listState.animateScrollToItem(all); focusRow = first.id }
+            return true
+        }
+        fun isDown(event: androidx.compose.ui.input.key.KeyEvent) = event.key == Key.DirectionDown && event.type == KeyEventType.KeyDown
+
         if (!state.heroLoaded) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         } else if (state.items.isEmpty() && state.error != null) {
@@ -279,11 +298,16 @@ fun TypeScreen(
                         Row.Hero -> if (hasHero) Box(
                             // Down from the hero's button: the shelf below isn't built while the hero fills the screen, so the page scrolls
                             // to it first and then its first card takes focus (the Apple TV does the same).
-                            if (tv && state.recent.isNotEmpty()) Modifier.onKeyEvent { event ->
-                                if (event.key == Key.DirectionDown && event.type == KeyEventType.KeyDown) {
-                                    scope.launch { listState.animateScrollToItem(rows.indexOfFirst { it == Row.Header }.coerceAtLeast(0)); delay(250); runCatching { recentFirst.requestFocus() } }
-                                    true
-                                } else false
+                            // With no shelf, Down goes to the letters.
+                            if (tv) Modifier.onKeyEvent { event ->
+                                when {
+                                    !isDown(event) -> false
+                                    state.recent.isNotEmpty() -> {
+                                        scope.launch { listState.animateScrollToItem(rows.indexOfFirst { it == Row.Header }.coerceAtLeast(0)); delay(250); runCatching { recentFirst.requestFocus() } }
+                                        true
+                                    }
+                                    else -> toLetters()
+                                }
                             } else Modifier,
                         ) { FeaturedBanner(state.featured, onItem) }
                         Row.Header -> Row(
@@ -298,15 +322,8 @@ fun TypeScreen(
                         }
                         Row.Recent -> Shelf(
                             "Recently Added", state.recent, landscape = true, firstCardFocus = if (tv) recentFirst else null, onItem = onItem,
-                            // Down from here goes to the grid's first title, past the letters (the Apple TV does the same: the grid is lazy, so
-                            // the focus engine can't reach its first row by itself).
-                            modifier = if (tv) Modifier.onKeyEvent { event ->
-                                if (event.key == Key.DirectionDown && event.type == KeyEventType.KeyDown) {
-                                    val all = rows.indexOfFirst { it == Row.AllTitles }
-                                    val first = rows.firstOrNull { it is Row.Titles } as? Row.Titles
-                                    if (all >= 0 && first != null) { scope.launch { listState.animateScrollToItem(all); focusRow = first.id }; true } else false
-                                } else false
-                            } else Modifier,
+                            // Down from here goes to the letters, or the grid's first title where there are none.
+                            modifier = if (tv) Modifier.onKeyEvent { event -> isDown(event) && (toLetters() || toGrid()) } else Modifier,
                         )
                         Row.AllTitles -> Text(
                             "All ${viewModel.title}", style = Type.title3,
@@ -316,7 +333,11 @@ fun TypeScreen(
                             row.key, style = Type.title3.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = SecondaryText,
                             modifier = Modifier.fillMaxWidth().padding(horizontal = Lockup.screenPadding).padding(top = 12.dp, bottom = 20.dp),
                         )
-                        Row.LetterBar -> TvLetterBar(state.sections.map { it.key }) { key ->
+                        Row.LetterBar -> TvLetterBar(
+                            state.sections.map { it.key }, lettersFirst,
+                            // Down from the letters goes to the grid's first title.
+                            Modifier.onKeyEvent { event -> isDown(event) && toGrid() },
+                        ) { key ->
                             val target = rows.indexOfFirst { it is Row.Titles && it.letter == key }
                             if (target >= 0) scope.launch { listState.scrollToItem(target); focusRow = (rows[target] as Row.Titles).id }
                         }
@@ -365,16 +386,17 @@ private fun rowKey(row: Row): String = when (row) {
 
 /** The Apple TV's row of letters above a grid: capsule buttons a remote can reach, each jumping to its section. */
 @Composable
-internal fun TvLetterBar(keys: List<String>, jump: (String) -> Unit) {
+internal fun TvLetterBar(keys: List<String>, firstFocus: FocusRequester? = null, modifier: Modifier = Modifier, jump: (String) -> Unit) {
     val u = Lockup.tvUnit
     LazyRow(
+        modifier = modifier,
         contentPadding = PaddingValues(horizontal = Lockup.screenPadding, vertical = (14f * u).dp),
         horizontalArrangement = Arrangement.spacedBy((12f * u).dp),
     ) {
-        items(keys) { key ->
+        itemsIndexed(keys) { i, key ->
             var focused by remember { mutableStateOf(false) }
             Box(
-                Modifier.height((62f * u).dp).widthIn(min = (96f * u).dp).tvFocus((31f * u).dp, lift = 1.1f, ring = false).onFocusChanged { focused = it.isFocused }
+                (if (i == 0 && firstFocus != null) Modifier.focusRequester(firstFocus) else Modifier).height((62f * u).dp).widthIn(min = (96f * u).dp).tvFocus((31f * u).dp, lift = 1.1f, ring = false).onFocusChanged { focused = it.isFocused }
                     .clip(CircleShape).background(if (focused) Color.White else Color.White.copy(alpha = 0.12f))
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { jump(key) },
                 contentAlignment = Alignment.Center,

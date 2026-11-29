@@ -114,8 +114,11 @@ fun ProfilePicker(reason: ProfilePickerReason, households: HouseholdProfiles, re
         val now = households.state.value
         if (now.provider != null) { profiles = now.profiles; loadError = null }
         else if (profiles.isEmpty()) loadError = now.lastError ?: ProfileSwitchException.Unavailable().message
-        // Opened to ask who's watching, and there's no one else to pick: straight in.
-        if (reason == ProfilePickerReason.Launch && now.checked && (now.provider == null || profiles.size <= 1)) households.dismissPicker()
+        // Opened to ask who's watching, and there's no one else to pick: straight in, past the PIN of the one signed in if it has one.
+        if (reason == ProfilePickerReason.Launch && now.checked && (now.provider == null || profiles.size <= 1)) {
+            val only = profiles.singleOrNull()
+            if (only != null && only.isCurrent && only.requiresPin) pinFor = only else households.dismissPicker()
+        }
     }
 
     fun perform(profile: HouseholdProfile, pin: String?) {
@@ -124,7 +127,9 @@ fun ProfilePicker(reason: ProfilePickerReason, households: HouseholdProfiles, re
         switching = profile; error = null
         scope.launch {
             try {
-                onSwitch(provider.switchSession(profile, pin))
+                // The one signed in, as the app opens: its PIN is checked, and it carries on without a new sign-in.
+                if (profile.isCurrent) { provider.verifyPin(pin.orEmpty(), profile); households.dismissPicker() }
+                else onSwitch(provider.switchSession(profile, pin))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -147,15 +152,29 @@ fun ProfilePicker(reason: ProfilePickerReason, households: HouseholdProfiles, re
     fun pick(profile: HouseholdProfile) {
         if (switching != null) return
         error = null
-        when (val plan = ProfileSwitchPlan.make(profile, repo.reusableSession(profile))) {
+        when (val plan = ProfileSwitchPlan.make(profile, repo.reusableSession(profile), confirmCurrent = reason == ProfilePickerReason.Launch)) {
             ProfileSwitchPlan.AlreadyCurrent -> households.dismissPicker()
-            ProfileSwitchPlan.NeedsPin -> pinFor = profile
+            ProfileSwitchPlan.NeedsPin, ProfileSwitchPlan.ConfirmPin -> pinFor = profile
             is ProfileSwitchPlan.ReuseStored -> {
                 switching = profile
                 // A beat, so the tile is seen to be chosen before the screen changes.
                 scope.launch { delay(250); onSwitch(plan.session) }
             }
             ProfileSwitchPlan.SwitchNow -> perform(profile, null)
+        }
+    }
+
+    /**
+     * Carrying on as the one signed in (Continue, or Back), as the app opens: past its PIN if it has one. Before the household is
+     * read, a sign-in kept with a PIN waits for it rather than going straight in.
+     */
+    fun carryOn() {
+        if (reason != ProfilePickerReason.Launch) { households.dismissPicker(); return }
+        val current = profiles.firstOrNull { it.isCurrent }
+        when {
+            current != null -> pick(current)
+            loading && repo.currentServer?.let { it.asksProfilePin && it.canBeLocked } == true -> Unit
+            else -> households.dismissPicker()
         }
     }
 
@@ -170,7 +189,7 @@ fun ProfilePicker(reason: ProfilePickerReason, households: HouseholdProfiles, re
         when {
             pinFor != null -> { pinFor = null; error = null }
             managing -> managing = false
-            else -> households.dismissPicker()
+            else -> carryOn()
         }
     }
 
@@ -223,7 +242,7 @@ fun ProfilePicker(reason: ProfilePickerReason, households: HouseholdProfiles, re
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         when (reason) {
                             ProfilePickerReason.Launch -> repo.session?.userName?.let { name ->
-                                OutlinedButton(onClick = households::dismissPicker, enabled = switching == null, modifier = ring) { Text("Continue as $name") }
+                                OutlinedButton(onClick = ::carryOn, enabled = switching == null, modifier = ring) { Text("Continue as $name") }
                             }
                             // From the lock: back to it, as the locked profile's own tile does.
                             ProfilePickerReason.Switcher, ProfilePickerReason.Locked ->
