@@ -179,7 +179,13 @@ class PlayerViewModel(
         com.astermediaplayer.astermediaplayer.data.signedInMedia(repo.session!!.accessToken, HTTP_TIMEOUT_MS.toLong()),
         // Dolby Vision Profile 7 is rewritten as it's read (see DolbyVisionProfile7): Profile 8.1, or its HDR10 base layer.
         com.astermediaplayer.astermediaplayer.ui.player.dolbyvision.DolbyVisionExtractorsFactory(
-            DefaultExtractorsFactory().let { if (assHandler != null) it.withAssMkvSupport(assParserFactory!!, assHandler) else it },
+            // MKV tracks compressed with zlib (mkvmerge's default for PGS subtitles) are read too, rather than failing the file.
+            MatroskaCompression.factory(
+                DefaultExtractorsFactory().let { if (assHandler != null) it.withAssMkvSupport(assParserFactory!!, assHandler) else it },
+            ) {
+                if (assHandler != null) ZlibAssMatroskaExtractor(assParserFactory!!, assHandler)
+                else ZlibMatroskaExtractor(androidx.media3.extractor.text.DefaultSubtitleParserFactory())
+            },
             convert = { appSettings.dolbyVisionConvert },
             hasProfile8Decoder = { com.astermediaplayer.astermediaplayer.data.DeviceCapabilities.dolbyVisionProfile8 },
         ),
