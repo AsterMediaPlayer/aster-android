@@ -77,6 +77,16 @@ object PlexMapper {
         )
     }
 
+    /**
+     * The title's genres, and Anime for a title in a library named for anime: Plex's TV agents call anime "Animation", so the library
+     * is how a Plex server says what's anime (and what gets an opening behind its page).
+     */
+    fun genres(m: JSONObject): List<String> {
+        val genres = m.arr("Genre")?.objects().orEmpty().map { it.optString("tag") }.filter { it.isNotEmpty() }
+        val animeLibrary = m.str("librarySectionTitle")?.contains("anime", ignoreCase = true) == true
+        return if (animeLibrary && genres.none { it.equals("Anime", ignoreCase = true) }) genres + "Anime" else genres
+    }
+
     fun item(m: JSONObject): JsonObject = buildJsonObject {
         val kind = kind(m.optString("type"))
         val key = m.optString("ratingKey")
@@ -94,7 +104,7 @@ object PlexMapper {
         (m.doubleOrNull("audienceRating") ?: m.doubleOrNull("rating"))?.let { put("CommunityRating", it) }
         m.longOrNull("duration")?.let { put("RunTimeTicks", it * TICKS_PER_MS) }
         m.intOrNull("index")?.let { put("IndexNumber", it) }
-        m.arr("Genre")?.let { genres -> putJsonArray("Genres") { genres.objects().forEach { add(JsonPrimitive(it.optString("tag"))) } } }
+        genres(m).takeIf { it.isNotEmpty() }?.let { genres -> putJsonArray("Genres") { genres.forEach { add(JsonPrimitive(it)) } } }
         m.str("studio")?.let { studio -> putJsonArray("Studios") { add(buildJsonObject { put("Name", studio); put("Id", id(studio)) }) } }
         people(m)?.let { put("People", it) }
         providerIds(m)?.let { put("ProviderIds", it) }

@@ -162,6 +162,29 @@ object PlexPlayback {
     }
 }
 
+/**
+ * Plex's intro marker as an "Opening" chapter, for finding anime openings (OpeningsEndings): Plex files seldom name their OP in
+ * chapters, but Plex Pass marks where the intro is. Episodes whose chapters already name an OP or opening are left as they are;
+ * chapters inside the intro are dropped, so the opening runs to the marker's end.
+ */
+object PlexIntroOpenings {
+    fun withIntroAsOpening(episode: JSONObject): JSONObject {
+        val intro = episode.optJSONArray("Marker")?.objects()?.firstOrNull { it.optString("type") == "intro" } ?: return episode
+        val start = intro.optLong("startTimeOffset")
+        val end = intro.optLong("endTimeOffset")
+        if (end <= start) return episode
+        val chapters = episode.optJSONArray("Chapter")?.objects().orEmpty()
+        val namesOpening = chapters.any { c ->
+            c.optString("tag").lowercase().split(Regex("[^\\p{L}]+")).firstOrNull { it.isNotEmpty() } in setOf("op", "opening")
+        }
+        if (namesOpening) return episode
+        val kept = chapters.filter { val at = it.optLong("startTimeOffset"); at < start || at >= end }
+        val marked = kept + JSONObject().put("tag", "Opening").put("startTimeOffset", start) +
+            (if (kept.none { it.optLong("startTimeOffset") == end }) listOf(JSONObject().put("startTimeOffset", end)) else emptyList())
+        return JSONObject(episode.toString()).put("Chapter", org.json.JSONArray(marked.sortedBy { it.optLong("startTimeOffset") }))
+    }
+}
+
 /** Subtitle files beside a video: SRT, WebVTT, or ASS/SSA as plain text. */
 object PlexSubtitles {
     fun isText(codec: String?): Boolean = (codec ?: "").lowercase() in setOf("srt", "subrip", "vtt", "webvtt", "ass", "ssa", "mov_text", "text")

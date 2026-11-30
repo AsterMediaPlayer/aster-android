@@ -18,6 +18,7 @@ import org.jellyfin.sdk.api.client.extensions.playlistApi
 import org.jellyfin.sdk.api.client.extensions.studioApi
 import org.jellyfin.sdk.api.client.extensions.genreApi
 import org.jellyfin.sdk.api.client.extensions.videoApi
+import org.jellyfin.sdk.api.client.extensions.audioApi
 import org.jellyfin.sdk.api.sockets.SocketApi
 import org.jellyfin.sdk.model.ClientInfo
 import org.jellyfin.sdk.model.DeviceInfo
@@ -247,6 +248,52 @@ class PlexApiClientTest {
         ).content
         assertFalse(info.mediaSources.single().supportsDirectPlay)
         assertNotNull(info.mediaSources.single().transcodingUrl)
+    }
+
+    @Test fun aShowsThemeSongPlaysFromPlexAndEpisodesInheritIt() = runBlocking {
+        val show = """{"MediaContainer":{"Metadata":[{"ratingKey":"6137","type":"show","title":"Bad Girl","theme":"/library/metadata/6137/theme/1700000000"}]}}"""
+        val (api, _) = client(mapOf("/library/metadata/6137" to show, "/library/metadata/6139" to episode.replace("\"grandparentRatingKey\"", "\"grandparentTheme\":\"/library/metadata/6137/theme/1700000000\",\"grandparentRatingKey\"")))
+        val showId = UUID.fromString(PlexMapper.id("6137"))
+        val songs = api.libraryApi.getThemeSongs(showId, inheritFromParent = true).content
+        assertEquals(showId, songs.ownerId)
+        val song = songs.items.single()
+        assertEquals(BaseItemKind.AUDIO, song.type)
+        assertEquals("https://plex.example:32400/library/metadata/6137/theme/1700000000?X-Plex-Token=token", api.audioApi.getAudioStreamUrl(song.id, static = true))
+        // An episode's page plays its show's song.
+        assertEquals(song.id, api.libraryApi.getThemeSongs(UUID.fromString(PlexMapper.id("6139")), inheritFromParent = true).content.items.single().id)
+    }
+
+    @Test fun aTitleWithNoThemeHasNoSong() = runBlocking {
+        val (api, _) = client(mapOf("/library/metadata/6139" to episode))
+        assertTrue(api.libraryApi.getThemeSongs(UUID.fromString(PlexMapper.id("6139")), inheritFromParent = true).content.items.isEmpty())
+    }
+
+    @Test fun aShowInALibraryNamedForAnimeIsAnime() = runBlocking {
+        val show = """{"MediaContainer":{"Metadata":[{"ratingKey":"6137","type":"show","title":"Bad Girl","librarySectionTitle":"Japanese Anime","Genre":[{"tag":"Animation"}]}]}}"""
+        val (api, _) = client(mapOf("/library/metadata/6137" to show))
+        assertEquals(listOf("Animation", "Anime"), api.libraryApi.getItem(itemId = UUID.fromString(PlexMapper.id("6137"))).content.genres)
+        val tv = show.replace("Japanese Anime", "TV Shows")
+        val (other, _) = client(mapOf("/library/metadata/6137" to tv))
+        assertEquals(listOf("Animation"), other.libraryApi.getItem(itemId = UUID.fromString(PlexMapper.id("6137"))).content.genres)
+    }
+
+    @Test fun plexsIntroMarkerIsTheOpeningWhenNoChapterNamesOne() = runBlocking {
+        val marked = episode
+            .replace(""""Chapter":[{"tag":"Opening","startTimeOffset":135990,"endTimeOffset":226000}]""",
+                """"Chapter":[{"tag":"Chapter 1","startTimeOffset":0},{"tag":"Chapter 2","startTimeOffset":100000},{"tag":"Chapter 3","startTimeOffset":220000}]""")
+            .replace(""""Marker":[""", """"Marker":[{"type":"intro","startTimeOffset":60000,"endTimeOffset":150000},""")
+        val (api, _) = client(mapOf("/library/metadata/6137/allLeaves" to episode, "/library/metadata/6139" to marked))
+        val episodes = api.showApi.getEpisodes(UUID.fromString(PlexMapper.id("6137")), fields = listOf(org.jellyfin.sdk.model.api.ItemFields.CHAPTERS)).content.items
+        val clip = com.astermediaplayer.astermediaplayer.data.OpeningsEndings.find(episodes).single()
+        assertTrue(clip.opening)
+        assertEquals(60000L to 150000L, clip.startMs to clip.endMs)
+        // A chapter that names the OP wins over the marker.
+        val named = marked.replace("Chapter 2", "OP")
+        val (second, _) = client(mapOf("/library/metadata/6137/allLeaves" to episode, "/library/metadata/6139" to named))
+        val fromChapter = com.astermediaplayer.astermediaplayer.data.OpeningsEndings.find(
+            second.showApi.getEpisodes(UUID.fromString(PlexMapper.id("6137")), fields = listOf(org.jellyfin.sdk.model.api.ItemFields.CHAPTERS)).content.items,
+        ).single()
+        assertEquals(100000L to 220000L, fromChapter.startMs to fromChapter.endMs)
     }
 
     @Test fun skipMarkersComeFromPlexOrFromChapters() = runBlocking {

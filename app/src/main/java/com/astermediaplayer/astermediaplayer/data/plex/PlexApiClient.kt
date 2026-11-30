@@ -141,7 +141,32 @@ class PlexApiClient(
                 mapOf("X-Plex-Token" to plex.token, "X-Plex-Client-Identifier" to device.clientIdentifier, "X-Plex-Session-Identifier" to queryParameters["playSessionId"]?.toString()),
             )
         }
+        "/Audio/{itemId}/stream" -> themes[pathParameters["itemId"]?.toString()]?.let { plex.url(it, mapOf("X-Plex-Token" to plex.token)) }
+            ?: inner.createUrl(pathTemplate, pathParameters, queryParameters, ignorePathParameters)
         else -> inner.createUrl(pathTemplate, pathParameters, queryParameters, ignorePathParameters)
+    }
+
+    /** Each theme song handed out, by the id it was given: the song's path on the server. */
+    private val themes = ConcurrentHashMap<String, String>()
+
+    /**
+     * The title's theme song, the one Plex fetches for most shows: a show's own, or for a season or an episode its show's. Plex has
+     * no theme videos, so that call stays unanswered (none).
+     */
+    private suspend fun themeSongs(plexId: String, ownerId: String): RawResponse {
+        val title = metadata(plexId)
+        val path = title.str("theme") ?: title.str("parentTheme") ?: title.str("grandparentTheme")
+        val songs = if (path == null) emptyList() else {
+            val id = PlexMapper.id("theme:$path")
+            themes[id] = path
+            listOf(buildJsonObject { put("Id", id); put("Name", "Theme"); put("Type", "Audio"); put("MediaType", "Audio") })
+        }
+        return ok(buildJsonObject {
+            put("Items", JsonArray(songs.map { EmbyShapes.fill(it) }))
+            put("TotalRecordCount", songs.size)
+            put("StartIndex", 0)
+            put("OwnerId", ownerId)
+        }, fill = false)
     }
 
     /**
@@ -221,6 +246,7 @@ class PlexApiClient(
                 val found = titles("/library/metadata/$itemId/similar", mapOf("count" to (q.int("limit") ?: 12).toString()))
                 ok(PlexMapper.queryResult(found.map(PlexMapper::item), found.size))
             }
+            HttpMethod.GET to "/Items/{itemId}/ThemeSongs" -> themeSongs(itemId!!, path["itemId"].toString())
             HttpMethod.GET to "/Items/{itemId}/SpecialFeatures" -> ok(JsonArray(titles("/library/metadata/$itemId/extras").map(PlexMapper::item)))
             HttpMethod.GET to "/Search/Hints" -> searchHints(q)
             HttpMethod.POST to "/Items/{itemId}/PlaybackInfo" -> playbackInfo(itemId!!, body)
@@ -274,7 +300,7 @@ class PlexApiClient(
      */
     private suspend fun withChapters(episodes: List<JSONObject>): List<JSONObject> = coroutineScope {
         val sample = episodes.groupBy { it.optInt("parentIndex") }.filterKeys { it > 0 }.values.flatMap { it.take(3) }.map { it.optString("ratingKey") }.toSet()
-        episodes.map { e -> async { if (e.optString("ratingKey") in sample) runCatching { metadata(e.optString("ratingKey")) }.getOrDefault(e) else e } }.awaitAll()
+        episodes.map { e -> async { if (e.optString("ratingKey") in sample) runCatching { PlexIntroOpenings.withIntroAsOpening(metadata(e.optString("ratingKey"))) }.getOrDefault(e) else e } }.awaitAll()
     }
 
     private suspend fun itemOrLibrary(id: String): JsonObject =
