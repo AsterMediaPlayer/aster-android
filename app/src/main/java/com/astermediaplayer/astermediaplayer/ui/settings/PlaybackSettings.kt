@@ -16,6 +16,9 @@ internal fun PlaybackPage(settings: AppSettings, store: SettingsStore, scope: ko
     SSwitch("Play the next episode automatically", settings.autoPlayNext) { scope.launch { store.setAutoPlayNext(it) } }
     SSwitch("Song card at openings and endings", settings.themeCards) { scope.launch { store.setThemeCards(it) } }
     SNote("While an opening or ending plays, a card shows the song, its artists and the show; a music video gets one at its start and end.")
+    val atmos = com.astermediaplayer.astermediaplayer.ui.player.AtmosTrack.entries
+    SChoice("Atmos track", atmos.map { it.title }, atmos.indexOf(settings.atmosTrack)) { scope.launch { store.setAtmosTrack(atmos[it]) } }
+    SNote("When a title has Dolby Atmos both as TrueHD and as Dolby Digital Plus, the one it starts on. A TV sending its own apps' sound to a soundbar or receiver (by ARC or eARC) often turns TrueHD into 5.1 without Atmos, where Dolby Digital Plus keeps it; Auto picks Dolby Digital Plus there, and TrueHD on a box. A track picked in the player always plays.")
     if (com.astermediaplayer.astermediaplayer.data.DeviceCapabilities.dolbyVisionProfile8) {
         SSwitch("Dolby Vision for Blu-ray remuxes", settings.dolbyVisionConvert) { scope.launch { store.setDolbyVisionConvert(it) } }
         SNote("UHD Blu-ray remuxes carry Dolby Vision as Profile 7, in two layers, which this device can't play as they are. Turned on, Aster plays them as Profile 8.1 (the main picture with its Dolby Vision metadata), as Kodi and Infuse do. Turned off, they play in HDR10.")

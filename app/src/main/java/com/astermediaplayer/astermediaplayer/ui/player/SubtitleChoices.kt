@@ -91,6 +91,8 @@ data class AudioChoice(
     val group: Int? = null,
     /** The server's index of the track, which a converted stream is asked for again with. */
     val serverIndex: Int? = null,
+    /** Dolby Atmos, as the server reads the file: TrueHD's too, which the player's own track format doesn't say. */
+    val atmos: Boolean = false,
 )
 
 /** How audio tracks are named in the menu, as the Apple apps do: "English · EAC3 5.1", "Commentary · English · AAC Stereo". */

@@ -932,7 +932,7 @@ class PlayerViewModel(
             val matched = offline == null && groups.size == streams.size
             if (matched && !audioApplied && groups.isNotEmpty()) {
                 audioApplied = true
-                val wanted = audioIndex ?: currentSource?.defaultAudioStreamIndex
+                val wanted = audioIndex ?: startingAudio()
                 val group = groups.getOrNull(streams.indexOfFirst { it.index == wanted })?.value
                 if (group != null && group.isSupported && !group.isSelected) {
                     // The menu is built again when the player has switched.
@@ -947,7 +947,7 @@ class PlayerViewModel(
                 val stream = if (matched) streams[n] else null
                 AudioChoice(
                     stream?.displayTitle ?: AudioLabels.label(format.language, format.label, AudioLabels.codec(format.sampleMimeType), format.channelCount.takeIf { it > 0 }, n + 1),
-                    selected = group.isSelected, group = gi, serverIndex = stream?.index,
+                    selected = group.isSelected, group = gi, serverIndex = stream?.index, atmos = stream?.let(AtmosTrack::isAtmos) == true,
                 )
             }
         } else {
@@ -960,6 +960,17 @@ class PlayerViewModel(
             }
         }
         if (choices != _state.value.audio) _state.update { it.copy(audio = choices) }
+    }
+
+    /** The track a direct play starts on, nothing having been picked: the server's default, or its Dolby Digital Plus Atmos twin ([AtmosTrack]). */
+    private fun startingAudio(): Int? {
+        val source = currentSource ?: return null
+        val prefer = when (appSettings.atmosTrack) {
+            AtmosTrack.TrueHd -> false
+            AtmosTrack.DolbyDigitalPlus -> true
+            AtmosTrack.Auto -> AtmosTrack.soundGoesByArc(app)
+        }
+        return AtmosTrack.startingTrack(source.mediaStreams.orEmpty(), source.defaultAudioStreamIndex, prefer)
     }
 
     /** Takes a choice from the audio menu: switched by the player in a direct play, a new stream from here in a converted one. */

@@ -89,7 +89,7 @@ fun TvPausePanel(info: PauseInfo, badges: List<StreamBadge>, modifier: Modifier 
 data class StreamBadge(val text: String, val filled: Boolean = true)
 
 /** What the stream is, as the system player shows it: picture size and range filled, captions outlined. */
-fun streamBadges(player: Player, hasSubtitles: Boolean): List<StreamBadge> = buildList {
+fun streamBadges(player: Player, hasSubtitles: Boolean, atmos: Boolean = false): List<StreamBadge> = buildList {
     val tracks = player.currentTracks.groups.filter { it.isSelected }
     val video = tracks.firstOrNull { it.type == C.TRACK_TYPE_VIDEO }?.let { g -> (0 until g.length).firstOrNull { g.isTrackSelected(it) }?.let { g.getTrackFormat(it) } }
     val audio = tracks.filter { it.type == C.TRACK_TYPE_AUDIO }.flatMap { g -> (0 until g.length).filter { g.isTrackSelected(it) }.map { g.getTrackFormat(it) } }
@@ -99,7 +99,8 @@ fun streamBadges(player: Player, hasSubtitles: Boolean): List<StreamBadge> = bui
         video?.sampleMimeType == MimeTypes.VIDEO_DOLBY_VISION || video?.codecs?.startsWith("dvh") == true -> add(StreamBadge("Dolby Vision"))
         video?.colorInfo?.colorTransfer == C.COLOR_TRANSFER_ST2084 || video?.colorInfo?.colorTransfer == C.COLOR_TRANSFER_HLG -> add(StreamBadge("HDR"))
     }
-    if (audio.any { it.sampleMimeType == MimeTypes.AUDIO_E_AC3_JOC }) add(StreamBadge("Atmos"))
+    // [atmos]: the track playing is Atmos as the server reads it (TrueHD Atmos included); Dolby Digital Plus says so itself.
+    if (atmos || audio.any { it.sampleMimeType == MimeTypes.AUDIO_E_AC3_JOC }) add(StreamBadge("Atmos"))
     if (hasSubtitles) add(StreamBadge("CC", filled = false))
 }
 

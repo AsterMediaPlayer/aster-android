@@ -50,6 +50,8 @@ data class AppSettings(
     val swapControllerButtons: Boolean = false,
     /** Dolby Vision Profile 7 (UHD Blu-ray's two layers) played as Profile 8.1 where the device has a Profile 8 decoder; off, its HDR10 base layer. */
     val dolbyVisionConvert: Boolean = true,
+    /** Which Atmos track a title with both TrueHD and Dolby Digital Plus starts on. */
+    val atmosTrack: com.astermediaplayer.astermediaplayer.ui.player.AtmosTrack = com.astermediaplayer.astermediaplayer.ui.player.AtmosTrack.Auto,
     /** The song card over an opening or ending, and at the start and end of a music video. */
     val themeCards: Boolean = true,
     /** Name an opening or ending's song from AnimeThemes when the server can't; off, Aster doesn't contact it. Kept on the device. */
@@ -83,6 +85,7 @@ class SettingsStore(private val context: Context) {
     private val musicAheadCellularKey = booleanPreferencesKey("music_ahead_cellular")
     private val swapControllerButtonsKey = booleanPreferencesKey("swap_controller_buttons")
     private val dolbyVisionConvertKey = booleanPreferencesKey("dolby_vision_convert")
+    private val atmosTrackKey = stringPreferencesKey("atmos_track")
     private val themeCardsKey = booleanPreferencesKey("theme_cards")
     private val songLookupsKey = booleanPreferencesKey("song_lookups")
     private val welcomeSeenKey = stringSetPreferencesKey("welcome_seen")
@@ -115,6 +118,7 @@ class SettingsStore(private val context: Context) {
             musicAheadCellular = it[musicAheadCellularKey] ?: false,
             swapControllerButtons = it[swapControllerButtonsKey] ?: false,
             dolbyVisionConvert = it[dolbyVisionConvertKey] ?: true,
+            atmosTrack = com.astermediaplayer.astermediaplayer.ui.player.AtmosTrack.of(it[atmosTrackKey]),
             themeCards = it[themeCardsKey] ?: true,
             songLookups = it[songLookupsKey] ?: true,
             profileGate = com.astermediaplayer.astermediaplayer.data.profiles.ProfileGateMode.of(it[profileGateKey]),
@@ -192,4 +196,5 @@ class SettingsStore(private val context: Context) {
     suspend fun setMusicAheadCellular(on: Boolean) = context.settingsDataStore.edit { it[musicAheadCellularKey] = on }
     suspend fun setSwapControllerButtons(on: Boolean) = context.settingsDataStore.edit { it[swapControllerButtonsKey] = on }
     suspend fun setDolbyVisionConvert(on: Boolean) = context.settingsDataStore.edit { it[dolbyVisionConvertKey] = on }
+    suspend fun setAtmosTrack(choice: com.astermediaplayer.astermediaplayer.ui.player.AtmosTrack) = context.settingsDataStore.edit { it[atmosTrackKey] = choice.raw }
 }

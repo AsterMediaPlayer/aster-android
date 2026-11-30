@@ -289,7 +289,7 @@ fun TvPlayerControls(
                         items(options) { option -> TvPill(option.title, checked = option.checked, onFocus = { activity++ }, onClick = option.onPick) }
                     }
                 } else {
-                    if (pausePanel != null) TvPausePanel(pausePanel, streamBadges(exo, hasSubtitles = state.subtitles.size > 1))
+                    if (pausePanel != null) TvPausePanel(pausePanel, streamBadges(exo, hasSubtitles = state.subtitles.size > 1, atmos = state.audio.any { it.selected && it.atmos }))
                     else                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         state.subtitle?.let { Text(it, style = Type.callout, color = Color.White.copy(alpha = 0.75f), maxLines = 1) }
                         Text(state.title, style = Type.title3.copy(fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold), color = Color.White, maxLines = 1)
